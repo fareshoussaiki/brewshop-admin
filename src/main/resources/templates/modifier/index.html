@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>Modifier Groups — BrewShop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans antialiased">
+
+<div th:replace="~{fragments/sidebar :: sidebar}"></div>
+
+
+<nav class="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
+  <div class="flex justify-between items-center">
+    <div>
+      <h1 class="text-xl font-bold text-gray-800">☕ BrewShop — Admin Dashboard</h1>
+      <p class="text-xs text-gray-500 mt-0.5">Manage modifier groups and add-ons</p>
+    </div>
+    <a href="/admin/categories" class="text-sm font-medium text-gray-600 hover:text-indigo-600 transition">← Back to Menu</a>
+  </div>
+</nav>
+
+<div class="max-w-7xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+  <!-- Left Column: Create Group Form (Spans 5 cols) -->
+  <div class="lg:col-span-5 bg-white p-6 rounded-xl shadow-sm border border-gray-200 h-fit">
+    <h2 class="text-lg font-semibold text-gray-800 mb-4">Create Modifier Group</h2>
+
+    <form th:action="@{/admin/modifiers}" th:object="${groupForm}" method="post" class="space-y-6">
+
+      <!-- Group Rules Section -->
+      <div class="space-y-4 bg-gray-50 p-4 rounded-lg border border-gray-100">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Group Name</label>
+          <input type="text" th:field="*{name}"
+                 class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500"
+                 placeholder="e.g. Milk Choice, Extra Syrups">
+          <p class="text-red-500 text-xs mt-1" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Min Selections</label>
+            <input type="number" min="0" th:field="*{minSelections}"
+                   class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Max Selections</label>
+            <input type="number" min="1" th:field="*{maxSelections}"
+                   class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Modifier Items Section -->
+      <div>
+        <div class="flex justify-between items-center mb-2">
+          <label class="block text-sm font-medium text-gray-700">Modifier Options</label>
+          <button type="button" onclick="addModifierRow()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+            + Add Row
+          </button>
+        </div>
+
+        <div id="modifier-container" class="space-y-3">
+          <!-- Initial Row hardcoded at index 0 to satisfy Spring Boot binding without loops -->
+          <div class="modifier-row flex gap-3 items-start">
+            <div class="flex-grow">
+              <input type="text" name="modifiers[0].name"
+                     class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
+                     placeholder="Option Name (e.g. Oat Milk)" required>
+            </div>
+            <div class="w-1/3">
+              <input type="number" step="0.01" name="modifiers[0].price"
+                     class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
+                     placeholder="+ Price" required>
+            </div>
+          </div>
+        </div>
+
+
+      </div>
+
+      <button type="submit" class="w-full bg-indigo-600 text-white py-2.5 rounded-lg hover:bg-indigo-700 transition font-medium">
+        Save Group & Options
+      </button>
+    </form>
+  </div>
+
+  <!-- Right Column: List of Existing Groups (Spans 7 cols) -->
+  <div class="lg:col-span-7 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+    <h2 class="text-lg font-semibold text-gray-800 mb-4">Active Groups</h2>
+
+    <div th:if="${#lists.isEmpty(groups)}" class="text-center py-8 text-gray-400 text-sm">
+      No modifier groups created yet.
+    </div>
+
+    <div class="space-y-6">
+      <!-- Loop through the Groups -->
+      <div th:each="group : ${groups}" class="border border-gray-200 rounded-lg overflow-hidden">
+
+        <!-- Group Header -->
+        <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex justify-between items-center">
+          <div>
+            <h3 class="font-bold text-gray-800" th:text="${group.name}">Milk Choice</h3>
+            <p class="text-xs text-gray-500 mt-0.5" th:text="'Required: ' + ${group.minSelections} + ' | Max: ' + ${group.maxSelections}"></p>
+          </div>
+          <span class="text-xs font-mono text-gray-400" th:text="${group.id}">UUID</span>
+        </div>
+
+        <!-- Modifiers inside the Group (with safe fallback rendering) -->
+        <div class="px-4 py-2 bg-white">
+          <table class="w-full text-sm text-left text-gray-600">
+            <tr th:each="item : ${group.modifiers != null ? group.modifiers : #lists.emptyList()}" class="border-b border-gray-50 last:border-0">
+              <td class="py-2" th:text="${item.name}">Oat Milk</td>
+              <td class="py-2 text-right font-medium text-gray-900" th:text="${item.price} + ' AED'">3.00 AED</td>
+            </tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Handles adding dynamic rows to the form for Spring Boot binding
+  let rowIndex = document.querySelectorAll('.modifier-row').length;
+
+  function addModifierRow() {
+    const container = document.getElementById('modifier-container');
+
+    const row = document.createElement('div');
+    row.className = 'modifier-row flex gap-3 items-start mt-3';
+
+    row.innerHTML = `
+            <div class="flex-grow">
+                <input type="text" name="modifiers[${rowIndex}].name"
+                       class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
+                       placeholder="Option Name (e.g. Vanilla Syrup)" required>
+            </div>
+            <div class="w-1/3">
+                <input type="number" step="0.01" name="modifiers[${rowIndex}].price"
+                       class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
+                       placeholder="+ Price" required>
+            </div>
+        `;
+
+    container.appendChild(row);
+    rowIndex++;
+  }
+</script>
+
+</body>
+</html>

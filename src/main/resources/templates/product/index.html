@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>Manage Products — BrewShop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Accordion Styles */
+    .accordion-content {
+      transition: max-height 0.3s ease-in-out, opacity 0.3s ease-in-out;
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+    }
+    .accordion-content.open {
+      max-height: 1000px;
+      opacity: 1;
+    }
+    .chevron {
+      transition: transform 0.3s ease-in-out;
+    }
+    .chevron.open {
+      transform: rotate(180deg);
+    }
+
+    /* Slide-Over Styles */
+    .slide-over {
+      transform: translateX(100%);
+      transition: transform 0.3s ease-in-out;
+    }
+    .slide-over.open {
+      transform: translateX(0);
+    }
+  </style>
+</head>
+<body class="bg-gray-50 font-sans antialiased flex h-screen overflow-hidden">
+
+<!-- SIDEBAR -->
+<div th:replace="~{fragments/sidebar :: sidebar}"></div>
+
+<!-- MAIN CONTENT -->
+<div class="flex-1 flex flex-col h-screen overflow-hidden relative">
+
+  <!-- Top Navbar -->
+  <header class="h-16 bg-white shadow-sm border-b border-gray-200 flex items-center justify-between px-8 shrink-0">
+    <h1 class="text-xl font-bold text-gray-800">Master Product Catalog</h1>
+    <div class="flex items-center gap-4">
+      <button id="sync-btn" onclick="publishCatalogChanges()"
+              class="bg-yellow-500 hover:bg-yellow-600 text-white text-sm font-medium py-2 px-4 rounded-lg shadow-sm transition flex items-center gap-2">
+        <span>🚀 Sync Changes</span>
+        <span id="sync-badge" class="bg-white text-yellow-800 text-xs font-bold px-2 py-0.5 rounded-full" th:text="${pendingSyncCount}">0</span>
+      </button>
+      <div class="w-8 h-8 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold">C</div>
+    </div>
+  </header>
+
+  <main class="flex-1 overflow-y-auto p-8 relative">
+    <div class="max-w-7xl mx-auto">
+
+      <!-- Category Tabs (Filters) -->
+      <div class="flex gap-2 overflow-x-auto custom-scrollbar mb-6 pb-2">
+        <a th:href="@{/admin/products}" th:classappend="${activeCategoryId == null} ? 'bg-slate-800 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 shadow-sm'" class="px-5 py-2 rounded-full text-sm font-medium transition whitespace-nowrap">All Products</a>
+        <a th:each="cat : ${allCategories}" th:href="@{/admin/products(categoryId=${cat.id})}" th:classappend="${activeCategoryId == cat.id} ? 'bg-slate-800 text-white shadow-md border-transparent' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 shadow-sm'" class="px-5 py-2 rounded-full text-sm font-medium transition whitespace-nowrap" th:text="${cat.name}">Cat</a>
+      </div>
+
+      <!-- FULL-WIDTH ACCORDION TABLE -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-24">
+
+        <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
+          <h2 class="text-lg font-semibold text-gray-800">
+            <span th:if="${activeCategoryId == null}">All Products</span>
+            <span th:if="${activeCategoryId != null}">Products in Category</span>
+          </h2>
+        </div>
+
+        <div class="w-full text-left">
+          <!-- Table Header -->
+          <div class="grid grid-cols-12 gap-4 border-b border-gray-200 py-3 px-6 text-xs font-semibold text-gray-500 uppercase tracking-wider bg-gray-50">
+            <div class="col-span-5">Product Master</div>
+            <div class="col-span-3">Sizes Available</div>
+            <div class="col-span-2">Master Switch</div>
+            <div class="col-span-2 text-right">Actions</div>
+          </div>
+
+          <!-- Empty State -->
+          <div th:if="${#lists.isEmpty(products)}" class="py-16 text-center text-gray-400 text-sm">
+            No products found in this view. Click the + button in the bottom right to add one.
+          </div>
+
+          <!-- Table Rows -->
+          <div class="p-4 space-y-2">
+            <div th:each="master : ${products}" class="border border-gray-100 rounded-lg overflow-hidden">
+
+              <!-- Accordion Header -->
+              <div class="grid grid-cols-12 gap-4 items-center py-3 bg-gray-50 hover:bg-gray-100 px-4 cursor-pointer transition master-row"
+                   th:data-master-id="${master.id}">
+
+                <div class="col-span-5 font-medium text-gray-900 flex items-center gap-2">
+                  <span th:text="${master.displayName}">Espresso</span>
+                  <span th:if="${activeCategoryId == null}" class="bg-gray-200 text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide" th:text="${master.category.name}">Category</span>
+                  <span th:if="${master.syncStatus.name() == 'PENDING'}" class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide">Draft</span>
+                </div>
+
+                <div class="col-span-3 text-gray-600 text-sm" th:text="${#lists.size(master.variants)} + ' Sizes'">
+                  3 Sizes
+                </div>
+
+                <div class="col-span-2" onclick="event.stopPropagation()">
+                  <label class="relative inline-flex items-center cursor-pointer mb-0">
+                    <input type="checkbox" class="sr-only peer"
+                           th:checked="${master.isActive}"
+                           th:data-id="${master.id}"
+                           onchange="toggleMasterStatus(this)">
+                    <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                  </label>
+                </div>
+
+                <div class="col-span-2 flex items-center justify-end gap-5">
+                  <a th:href="@{/admin/products/{id}/edit(id=${master.id})}"
+                     onclick="event.stopPropagation()"
+                     class="text-indigo-600 hover:text-indigo-800 text-sm font-medium transition">
+                    Edit
+                  </a>
+                  <svg th:id="'chevron-' + ${master.id}" class="w-5 h-5 text-gray-400 chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- Accordion Content -->
+              <div th:id="'content-' + ${master.id}" class="accordion-content bg-white px-4 border-t border-gray-100">
+                <div class="py-2">
+                  <div class="grid grid-cols-12 gap-4 py-2 border-b border-gray-50 last:border-0 text-sm items-center" th:each="variant : ${master.variants}">
+                    <div class="col-span-5 pl-4 text-gray-600 flex items-center">
+                      <svg class="w-3 h-3 mr-2 text-gray-300" fill="currentColor" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>
+                      <span th:text="${variant.size}">Small</span>
+                    </div>
+                    <div class="col-span-4 font-semibold text-gray-800" th:text="'AED ' + ${#numbers.formatDecimal(variant.price, 1, 'DEFAULT', 2, 'DEFAULT')}">
+                      AED 12.00
+                    </div>
+                    <div class="col-span-3">
+                      <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" class="sr-only peer"
+                               th:checked="${variant.isActive}"
+                               th:data-id="${variant.id}"
+                               onchange="toggleVariantStatus(this)">
+                        <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500"></div>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- FLOATING ACTION BUTTON (FAB) -->
+  <button onclick="toggleSlideOver()" class="fixed bottom-8 right-8 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xl rounded-full px-6 py-3.5 flex items-center gap-2 transition-transform hover:scale-105 z-40 font-semibold">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+    Add New Product
+  </button>
+</div>
+
+<!-- SLIDE-OVER PANEL (CREATE PRODUCT) -->
+<div id="slideOverBackdrop" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-40 hidden transition-opacity" onclick="toggleSlideOver()"></div>
+
+<div id="createProductPanel" class="slide-over fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white shadow-2xl flex flex-col border-l border-gray-200">
+  <div class="px-6 py-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+    <h2 class="text-lg font-bold text-gray-800">Add New Product</h2>
+    <button onclick="toggleSlideOver()" class="text-gray-400 hover:text-gray-600 bg-white rounded-full p-1 border border-gray-200 shadow-sm">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+    </button>
+  </div>
+
+  <div class="flex-1 overflow-y-auto p-6">
+    <form th:action="@{/admin/products}" th:object="${productForm}" method="post" id="createForm" class="space-y-5">
+
+      <div th:if="${#fields.hasAnyErrors()}" class="bg-red-50 text-red-600 p-3 rounded-lg text-sm mb-4 border border-red-100">
+        Please correct the errors below.
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+        <select name="categoryId" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white">
+          <option value="" disabled th:selected="${activeCategoryId == null}">Select a category...</option>
+          <option th:each="cat : ${allCategories}" th:value="${cat.id}" th:text="${cat.name}" th:selected="${activeCategoryId == cat.id}"></option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
+        <input type="text" th:field="*{name}" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500" placeholder="e.g. Espresso">
+        <p class="text-red-500 text-xs mt-1" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></p>
+      </div>
+
+      <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+        <label class="block text-sm font-medium text-gray-700 mb-3">Attach Modifiers</label>
+        <div th:if="${#lists.isEmpty(availableModifierGroups)}" class="text-sm text-gray-500">No modifier groups available.</div>
+        <div class="grid grid-cols-1 gap-2">
+          <div th:each="group : ${availableModifierGroups}" class="flex items-center">
+            <input type="checkbox" th:field="*{modifierGroupIds}" th:value="${group.id}" class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+            <label th:for="${#ids.prev('modifierGroupIds')}" class="ml-2 text-sm text-gray-700 font-medium" th:text="${group.name}"></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-gray-200 pt-5">
+        <div class="flex justify-between items-center mb-3">
+          <label class="block text-sm font-medium text-gray-700">Sizes & Prices</label>
+          <button type="button" onclick="addVariantRow()" class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1.5 rounded font-medium transition border border-indigo-100">+ Add Size</button>
+        </div>
+
+        <div id="variants-container" class="space-y-3">
+          <div class="flex gap-2 items-center variant-row">
+            <input type="text" name="variants[0].size" placeholder="Size (e.g. Regular)" required class="w-5/12 px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500">
+            <input type="number" name="variants[0].price" placeholder="Price (AED)" step="0.01" required class="w-5/12 px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+      </div>
+
+      <!-- Fixed Footer Actions inside panel -->
+      <div class="pt-6 pb-2 border-t border-gray-100 flex flex-col gap-3 mt-4">
+        <button type="submit" name="action" value="save" class="w-full bg-indigo-600 text-white py-2.5 rounded-lg hover:bg-indigo-700 transition font-medium shadow-sm">
+          Save Product
+        </button>
+        <!-- DYNAMIC ADDITION: Save and keep panel open -->
+        <button type="submit" name="action" value="save_and_add" class="w-full bg-white text-indigo-600 border border-indigo-200 py-2.5 rounded-lg hover:bg-indigo-50 transition font-medium">
+          Save & Add Another
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script th:inline="javascript">
+  // --- Slide-Over Logic ---
+  const panel = document.getElementById('createProductPanel');
+  const backdrop = document.getElementById('slideOverBackdrop');
+
+  const autoOpen = /*[[${autoOpenModal}]]*/ false;
+  if (autoOpen) {
+    toggleSlideOver();
+  }
+
+  function toggleSlideOver() {
+    if (panel.classList.contains('open')) {
+      panel.classList.remove('open');
+      backdrop.classList.add('hidden');
+    } else {
+      panel.classList.add('open');
+      backdrop.classList.remove('hidden');
+    }
+  }
+
+  // --- Accordion Logic ---
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.master-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const masterId = row.getAttribute('data-master-id');
+        toggleAccordion(masterId);
+      });
+    });
+  });
+
+  function toggleAccordion(masterId) {
+    const content = document.getElementById('content-' + masterId);
+    const chevron = document.getElementById('chevron-' + masterId);
+    content.classList.toggle('open');
+    chevron.classList.toggle('open');
+  }
+
+  // --- Dynamic Sizes Logic ---
+  let variantIndex = 1;
+  function addVariantRow() {
+    const container = document.getElementById('variants-container');
+    const row = document.createElement('div');
+    row.className = 'flex gap-2 items-center variant-row mt-3';
+    row.innerHTML = `
+            <input type="text" name="variants[${variantIndex}].size" placeholder="Size (e.g. Large)" required class="w-5/12 px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500">
+            <input type="number" name="variants[${variantIndex}].price" placeholder="Price (AED)" step="0.01" required class="w-5/12 px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500">
+            <button type="button" onclick="this.parentElement.remove()" class="w-2/12 text-red-500 hover:text-red-700 text-sm font-semibold transition">Remove</button>
+        `;
+    container.appendChild(row);
+    variantIndex++;
+  }
+
+  // --- Toggles & Sync Logic ---
+  function toggleMasterStatus(checkboxElement) {
+    const masterId = checkboxElement.getAttribute('data-id');
+    const newStatus = checkboxElement.checked;
+    checkboxElement.disabled = true;
+    fetch(`/admin/products/${masterId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: newStatus })
+    }).then(response => {
+      if (!response.ok) throw new Error('Update failed');
+      checkboxElement.disabled = false;
+    }).catch(error => {
+      checkboxElement.checked = !newStatus;
+      checkboxElement.disabled = false;
+      alert('Failed to update Master Product.');
+    });
+  }
+
+  function toggleVariantStatus(checkboxElement) {
+    const variantId = checkboxElement.getAttribute('data-id');
+    const newStatus = checkboxElement.checked;
+    checkboxElement.disabled = true;
+    fetch(`/admin/products/variants/${variantId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: newStatus })
+    }).then(response => {
+      if (!response.ok) throw new Error('Variant update failed');
+      checkboxElement.disabled = false;
+      const badge = document.getElementById('sync-badge');
+      if (badge) badge.textContent = parseInt(badge.textContent) + 1;
+    }).catch(error => {
+      checkboxElement.checked = !newStatus;
+      checkboxElement.disabled = false;
+      alert('Failed to update size status.');
+    });
+  }
+
+  function publishCatalogChanges() {
+    const syncBtn = document.getElementById('sync-btn');
+    syncBtn.disabled = true;
+    fetch('/admin/products/sync/publish', { method: 'POST' })
+            .then(response => {
+              if (!response.ok) throw new Error('Publish failed');
+              return response.json();
+            })
+            .then(data => {
+              alert(`Successfully published ${data.publishedCount} items to POS!`);
+              window.location.reload();
+            })
+            .catch(error => {
+              alert('Could not publish changes. Please check server logs.');
+              syncBtn.disabled = false;
+            });
+  }
+</script>
+</body>
+</html>
