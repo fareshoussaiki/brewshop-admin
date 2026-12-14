@@ -32,6 +32,7 @@
       transform: translateX(0);
     }
   </style>
+    <meta name="csrf-token" th:content="${_csrf.token}">
 </head>
 <body class="bg-gray-50 font-sans antialiased flex h-screen overflow-hidden">
 
@@ -294,7 +295,7 @@
     checkboxElement.disabled = true;
     fetch(`/admin/products/${masterId}/status`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
       body: JSON.stringify({ isActive: newStatus })
     }).then(response => {
       if (!response.ok) throw new Error('Update failed');
@@ -312,7 +313,7 @@
     checkboxElement.disabled = true;
     fetch(`/admin/products/variants/${variantId}/status`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
       body: JSON.stringify({ isActive: newStatus })
     }).then(response => {
       if (!response.ok) throw new Error('Variant update failed');
@@ -329,7 +330,7 @@
   function publishCatalogChanges() {
     const syncBtn = document.getElementById('sync-btn');
     syncBtn.disabled = true;
-    fetch('/admin/products/sync/publish', { method: 'POST' })
+    fetch('/admin/products/sync/publish', { method: 'POST', headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content } })
             .then(response => {
               if (!response.ok) throw new Error('Publish failed');
               return response.json();

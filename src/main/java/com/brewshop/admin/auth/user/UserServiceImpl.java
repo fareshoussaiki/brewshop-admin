@@ -25,7 +25,13 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public User createTenant(String email, String rawPassword, String tenantId) {
 
-        if (userRepository.findByEmail(email).isPresent()) {
+        if (tenantId == null || tenantId.isBlank()
+                || SuperAdminInitializer.SYSTEM_TENANT.equalsIgnoreCase(tenantId.strip())) {
+            throw new IllegalArgumentException("Choose a valid client tenant ID.");
+        }
+        tenantId = tenantId.strip();
+        email = email.strip();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already in use.");
         }
 

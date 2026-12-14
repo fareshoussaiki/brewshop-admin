@@ -10,6 +10,10 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<User, UUID> {
 
     // Spring Security will use this to find the user during login
+    boolean existsByRole(Role role);
+
+    boolean existsByEmailIgnoreCase(String email);
+
     Optional<User> findByEmail(String email);
 
 }
