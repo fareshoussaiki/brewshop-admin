@@ -7,22 +7,28 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, BranchApiKeyRepository keys) throws Exception {
+        var sync = PathPatternRequestMatcher.withDefaults().matcher("/api/v1/sync/**");
         http
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/sync/**"))
+                .addFilterBefore(new TenantFilter(keys, sync), AuthorizationFilter.class)
+                .csrf(csrf -> csrf.ignoringRequestMatchers(sync))
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/login", "/css/**", "/js/**", "/images/**").permitAll()
                         .requestMatchers("/admin/system/tenants/new").hasRole("SUPER_ADMIN")
                         .requestMatchers("/admin/system/**").denyAll()
 
-                        .requestMatchers("/api/v1/sync/**").permitAll()
+                        .requestMatchers(sync).access((authentication, context) ->
+                                new AuthorizationDecision(TenantContext.getCurrentBranch() != null))
 
                         .requestMatchers("/admin/**").hasAnyRole("TENANT_ADMIN", "MANAGER")
 
